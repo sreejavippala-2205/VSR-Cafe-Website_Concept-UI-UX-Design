@@ -1,1 +1,10 @@
-{}
+{
+  "description": "Explore VSR Cafe’s menu, discover its drinks and dishes, and find a welcoming spot for your next coffee break or meal.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
