@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 const nav = [
   { label: 'Home', href: '#home' },
@@ -71,7 +71,7 @@ function Photo({ image, alt, className, eager = false }: { image: string; alt: s
   return (
     <div className={`relative overflow-hidden bg-[#513124] ${className}`}>
       {failed ? (
-        <div role="img" aria-label={alt} className="absolute inset-0 grid place-content-center justify-items-center gap-3 bg-[radial-gradient(ellipse_at_top_left,#89553b,#41261d)] px-6 text-center font-display text-xl text-cream">
+        <div role={alt ? 'img' : undefined} aria-label={alt || undefined} aria-hidden={!alt || undefined} className="absolute inset-0 grid place-content-center justify-items-center gap-3 bg-[radial-gradient(ellipse_at_top_left,#89553b,#41261d)] px-6 text-center font-display text-xl text-cream">
           <Icon name="cup" className="size-9" />{alt}
         </div>
       ) : <img src={`/images/${image}.webp`} alt={alt} loading={eager ? 'eager' : 'lazy'} onError={() => setFailed(true)} className="absolute inset-0 size-full object-cover" />}
@@ -83,15 +83,80 @@ const primaryButton = 'inline-flex min-h-12 items-center justify-center gap-3 ro
 const eyebrow = 'text-sm font-bold uppercase tracking-[0.19em] text-rust'
 const frame = 'mx-auto w-full max-w-[1440px] px-6 sm:px-10 lg:px-[7.65%]'
 
+function itemImage(item: MenuItem) {
+  return item.image ?? item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+}
+
+function MenuCard({ item, onSelect, compact = false }: { item: MenuItem; onSelect: (item: MenuItem) => void; compact?: boolean }) {
+  return (
+    <button type="button" aria-haspopup="dialog" onClick={() => onSelect(item)} className="group flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-lg border border-line bg-[#fffaf3] text-left transition-colors hover:border-rust hover:bg-sand">
+      <Photo image={itemImage(item)} alt="" className={compact ? 'aspect-[1.45] w-full' : 'aspect-[1.35] w-full'} />
+      <div className={`flex w-full flex-1 items-center justify-between gap-2 ${compact ? 'p-3' : 'p-4'}`}>
+        <div className="min-w-0">
+          {!compact && <p className="text-xs font-bold uppercase tracking-[0.12em] text-rust">{item.category}</p>}
+          <p className={`font-display font-semibold leading-tight tracking-tight ${compact ? 'text-lg' : 'mt-1 text-2xl'}`}>{item.name}</p>
+        </div>
+        {!compact && <span className="grid size-8 shrink-0 place-items-center rounded-full border border-line text-rust transition-colors group-hover:border-rust group-hover:bg-rust group-hover:text-cream"><Icon name="arrow" className="size-4" /></span>}
+      </div>
+    </button>
+  )
+}
+
+function MenuDetails({ item, onSelect, onClose }: { item: MenuItem | null; onSelect: (item: MenuItem) => void; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const title = useRef<HTMLHeadingElement>(null)
+  const opener = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!item || !dialog.current) return
+    if (!dialog.current.open) {
+      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      dialog.current.showModal()
+    }
+    dialog.current.scrollTop = 0
+    title.current?.focus({ preventScroll: true })
+  }, [item])
+
+  const related = item ? menu.filter((other) => other !== item && other.category === item.category).slice(0, 3) : []
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby="item-title"
+      aria-describedby="item-description"
+      onClose={() => { onClose(); opener.current?.focus({ preventScroll: true }); opener.current = null }}
+      onClick={(event) => { if (event.target === event.currentTarget) dialog.current?.close() }}
+      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[720px] overflow-y-auto overscroll-contain rounded-xl bg-cream p-0 text-espresso shadow-2xl backdrop:bg-espresso/70"
+    >
+      {item && (
+        <div className="relative p-4 sm:p-6">
+          <button type="button" aria-label="Close item details" onClick={() => dialog.current?.close()} className="absolute right-3 top-3 z-10 grid size-11 cursor-pointer place-items-center rounded-full border border-line-strong bg-cream text-espresso hover:bg-sand sm:right-4 sm:top-4">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          </button>
+          <div className="grid gap-5 sm:grid-cols-[1fr_1fr] sm:items-center">
+            <Photo key={item.name} image={itemImage(item)} alt={item.name} eager className="aspect-[1.55] rounded-lg sm:aspect-square" />
+            <div className="sm:pr-9">
+              <p className={eyebrow}>{item.category}</p>
+              <h2 ref={title} tabIndex={-1} id="item-title" className="mt-2 font-display text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{item.name}</h2>
+              <p id="item-description" className="mt-3 text-base leading-relaxed text-muted">{item.description}</p>
+            </div>
+          </div>
+          {related.length > 0 && <section aria-labelledby="related-title" className="mt-6 border-t border-line pt-5">
+            <h3 id="related-title" className="font-display text-2xl font-semibold tracking-tight">You might also like</h3>
+            <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {related.map((other) => <li key={other.name}><MenuCard item={other} onSelect={onSelect} compact /></li>)}
+            </ul>
+          </section>}
+        </div>
+      )}
+    </dialog>
+  )
+}
+
 export default function App() {
   const [category, setCategory] = useState<Category>('All')
   const [section, setSection] = useState(() => window.location.hash || '#home')
+  const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null)
   const visibleMenu = menu.filter((item) => category === 'All' || item.category === category)
-  const featuredItems = visibleMenu.filter((item) => item.image)
-  const menuGroups = categories
-    .filter((value) => value !== 'All' && (category === 'All' || value === category))
-    .map((label) => ({ label, items: visibleMenu.filter((item) => item.category === label && !item.image) }))
-    .filter(({ items }) => items.length > 0)
   useEffect(() => {
     const syncSection = () => setSection(window.location.hash || '#home')
     window.addEventListener('hashchange', syncSection)
@@ -154,33 +219,9 @@ export default function App() {
             {categories.map((value) => <button key={value} type="button" aria-pressed={value === category} onClick={() => setCategory(value)} className={`min-h-11 cursor-pointer rounded-full border px-4 text-sm font-semibold transition-colors sm:px-5 ${value === category ? 'border-rust bg-rust text-cream' : 'border-line-strong text-espresso hover:bg-sand'}`}>{value}</button>)}
           </div>
           <p role="status" className="mt-4 text-center text-sm text-muted">{visibleMenu.length} menu {visibleMenu.length === 1 ? 'item' : 'items'} shown</p>
-          {featuredItems.length > 0 && <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {featuredItems.map((item) => item.image && (
-              <article key={item.name} className="overflow-hidden rounded-lg border border-line bg-[#fffaf3]">
-                <Photo image={item.image} alt={item.name} className="aspect-[1.65] [&_img]:object-[50%_52%]" />
-                <div className="p-5">
-                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-rust">{item.category}</p>
-                  <h3 className="mt-1.5 font-display text-[30px] font-semibold leading-tight tracking-tight">{item.name}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-muted">{item.description}</p>
-                </div>
-              </article>
-            ))}
-          </div>}
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {menuGroups.map(({ label, items }) => (
-              <section key={label} aria-label={label} className="rounded-lg border border-line bg-[#fffaf3] p-5">
-                <h3 className="font-display text-2xl font-semibold tracking-tight">{label}</h3>
-                <ul className="mt-2 divide-y divide-line">
-                  {items.map((item) => (
-                    <li key={item.name} className="py-3 last:pb-0">
-                      <h4 className="text-base font-semibold">{item.name}</h4>
-                      <p className="mt-0.5 text-sm leading-relaxed text-muted">{item.description}</p>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
+          <ul aria-label="Menu items" className="mt-6 grid gap-4 min-[440px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {visibleMenu.map((item) => <li key={item.name}><MenuCard item={item} onSelect={setSelectedItem} /></li>)}
+          </ul>
           <p className="mt-4 text-sm text-muted">Sample menu. Offerings are illustrative.</p>
         </section>
 
@@ -213,6 +254,7 @@ export default function App() {
           <Brand /><p className="text-sm text-muted">© {new Date().getFullYear()} VSR Cafe</p>
         </div>
       </footer>
+      <MenuDetails item={selectedItem} onSelect={setSelectedItem} onClose={() => setSelectedItem(null)} />
     </div>
   )
 }
